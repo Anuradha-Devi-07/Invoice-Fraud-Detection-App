@@ -1,0 +1,16 @@
+google-genai
+fastapi
+uvicorn[standard]
+python-multipart
+sse-starlette
+pydantic>=2
+python-dotenv
+PyJWT
+psycopg[binary]
+psycopg-pool
+langgraph
+langgraph-checkpoint-postgres
+rapidfuzz
+reportlab
+pytest
+httpx

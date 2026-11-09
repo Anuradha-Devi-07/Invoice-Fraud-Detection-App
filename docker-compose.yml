@@ -1,0 +1,45 @@
+services:
+  postgres:
+    image: postgres:16
+    container_name: invoice-fraud-db
+    environment:
+      POSTGRES_USER: invoice
+      POSTGRES_PASSWORD: invoice
+      POSTGRES_DB: invoice_fraud
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U invoice -d invoice_fraud"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  backend:
+    build: ./backend
+    container_name: invoice-fraud-api
+    env_file:
+      - path: ./backend/.env
+        required: false
+    environment:
+      DATABASE_URL: postgresql://invoice:invoice@postgres:5432/invoice_fraud
+    ports:
+      - "8000:8000"
+    volumes:
+      # Live code reload + generated PDFs/labels visible on the host in backend/data
+      - ./backend/app:/app/app
+      - ./backend/tests:/app/tests
+      - ./backend/cli.py:/app/cli.py
+      - ./backend/evaluate.py:/app/evaluate.py
+      - ./backend/data:/app/data
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload --reload-dir app
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+volumes:
+  pgdata:
+    # Fixed name so the database survives renaming the project folder
+    # (this volume was created when the folder was called "MyProject").
+    name: myproject_pgdata

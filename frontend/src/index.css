@@ -1,0 +1,97 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Inter Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: ui-monospace, "Cascadia Code", "SF Mono", Consolas, monospace;
+
+  /* Surfaces */
+  --color-page: #f3f5f8;
+  --color-surface: #ffffff;
+
+  /* Sidebar (navy in both themes) */
+  --color-sidebar: #0f172a;
+  --color-sidebar-fg: #cbd5e1;
+  --color-sidebar-muted: #94a3b8;
+  --color-sidebar-subtle: #8494ad;
+
+  /* Brand */
+  --color-brand-50: #eef5fd;
+  --color-brand-100: #d7e7fa;
+  --color-brand-500: #2a78d6;
+  --color-brand-600: #256abf;
+  --color-brand-700: #1c5cab;
+
+  /* Status palette for charts and meters (validated for colour-vision deficiency).
+     Always paired with an icon or text label. */
+  --color-status-good: #10b981;
+  --color-status-warning: #f59e0b;
+  --color-status-serious: #8b5cf6;
+  --color-status-critical: #ef4444;
+}
+
+/* Dark theme: the same utility classes resolve to dark-appropriate values. */
+html.dark {
+  color-scheme: dark;
+
+  --color-page: #0b1220;
+  --color-surface: #111a2b;
+  --color-sidebar: #070d18;
+
+  /* Neutral scale inverted: light text, dark fills and borders */
+  --color-slate-50: #172135;
+  --color-slate-100: #1d283c;
+  --color-slate-200: #263349;
+  --color-slate-300: #34435c;
+  --color-slate-400: #8b99b0;
+  --color-slate-500: #b4c0d2;
+  --color-slate-600: #cdd6e3;
+  --color-slate-700: #dde4ee;
+  --color-slate-800: #e2e8f0;
+  --color-slate-900: #f1f5f9;
+  --color-slate-950: #f8fafc;
+
+  /* Tints become translucent; text shades become lighter */
+  --color-brand-50: rgb(42 120 214 / 0.16);
+  --color-brand-100: rgb(42 120 214 / 0.26);
+  --color-brand-700: #7cb2f2;
+
+  --color-teal-50: rgb(18 163 127 / 0.14);
+  --color-teal-700: #4fd1ae;
+  --color-teal-800: #7fe0c4;
+
+  --color-amber-50: rgb(224 154 47 / 0.12);
+  --color-amber-100: rgb(224 154 47 / 0.2);
+  --color-amber-300: rgb(224 154 47 / 0.4);
+  --color-amber-700: #f0b45a;
+  --color-amber-800: #f5c77e;
+
+  --color-rose-50: rgb(229 72 77 / 0.12);
+  --color-rose-200: rgb(229 72 77 / 0.35);
+  --color-rose-700: #ff8a8f;
+  --color-rose-800: #ffa8ac;
+
+  --color-violet-50: rgb(139 92 246 / 0.15);
+  --color-violet-700: #c4b5fd;
+
+  --color-orange-50: rgb(234 120 60 / 0.12);
+  --color-orange-800: #fdba8c;
+  --color-orange-900: #fed7aa;
+
+  --color-sky-50: rgb(14 165 233 / 0.12);
+  --color-sky-700: #7dd3fc;
+
+}
+
+html {
+  font-feature-settings: "cv11", "ss01";
+}
+
+body {
+  @apply bg-page text-slate-900 antialiased;
+}
+
+/* Recharts: keep focus outlines off SVG wrappers */
+.recharts-wrapper:focus,
+.recharts-surface:focus {
+  outline: none;
+}

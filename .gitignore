@@ -1,0 +1,15 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+backend/.env
+
+# Generated data
+backend/data/invoices/
+backend/data/uploads/
+backend/data/labels.csv
+
+# Frontend
+frontend/node_modules/
+frontend/dist/
