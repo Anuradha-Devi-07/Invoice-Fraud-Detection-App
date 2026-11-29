@@ -4,6 +4,7 @@ export type Status =
   | "in_review"
   | "blocked"
   | "rejected"
+  | "fraud_confirmed"
   | "needs_review"
   | "failed";
 

@@ -6,7 +6,7 @@ from ..auth.deps import get_current_user
 from ..auth.security import COOKIE_NAME, create_token, hash_password, verify_password
 from ..config import settings
 from ..db import database as db
-from ..models import LoginIn, RegisterIn
+from ..models import ChangePasswordIn, LoginIn, RegisterIn
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 
@@ -61,3 +61,13 @@ def logout(response: Response) -> None:
 @router.get("/me")
 def me(user: dict = Depends(get_current_user)) -> dict:
     return user
+
+
+@router.post("/change-password", status_code=status.HTTP_204_NO_CONTENT)
+def change_password(body: ChangePasswordIn, user: dict = Depends(get_current_user)) -> None:
+    stored = db.get_user_by_email(user["email"])
+    if stored is None or not verify_password(body.current_password, stored["password_hash"]):
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Your current password is incorrect.")
+    if body.new_password == body.current_password:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Choose a new password that is different from the current one.")
+    db.set_password(user["id"], hash_password(body.new_password))

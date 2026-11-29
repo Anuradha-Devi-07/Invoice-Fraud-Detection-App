@@ -27,14 +27,17 @@ def band(score: int) -> str:
 
 SYSTEM = """You explain invoice risk assessments to an accounts payable reviewer.
 Write 2-4 short sentences in plain English: what was found, why it matters, and what the reviewer
-should check before paying. Do not invent issues beyond the findings provided."""
+should check before paying. Do not invent issues beyond the findings provided.
+Write amounts with the invoice currency code, for example "INR 65,560.80"; never use the $ sign
+unless the currency is USD."""
 
 
 def explain(invoice: dict, findings: list[dict], score: int) -> str:
     if not findings:
         return "No issues found. The invoice matches its purchase order, goods receipt and vendor record."
     payload = {"invoice_number": invoice.get("invoice_number"), "vendor": invoice.get("vendor_name"),
-               "total": invoice.get("total"), "risk_score": score, "findings": findings}
+               "total": invoice.get("total"), "currency": invoice.get("currency") or "INR",
+               "risk_score": score, "findings": findings}
     try:
         return structured(json.dumps(payload, indent=2), RiskExplanation, SYSTEM).explanation
     except LLMError:

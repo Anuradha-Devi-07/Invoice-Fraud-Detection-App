@@ -47,7 +47,7 @@ export default function Dashboard() {
 
   const approved = s.by_status.approved ?? 0;
   const inReview = s.by_status.in_review ?? 0;
-  const stopped = (s.by_status.blocked ?? 0) + (s.by_status.rejected ?? 0);
+  const stopped = (s.by_status.blocked ?? 0) + (s.by_status.rejected ?? 0) + (s.by_status.fraud_confirmed ?? 0);
 
   const statusData: BarDatum[] = STATUS_ORDER.filter((k) => s.by_status[k]).map((k) => ({
     key: k,
@@ -104,7 +104,7 @@ export default function Dashboard() {
           value={compactMoney(s.blocked_amount)}
           icon={Ban}
           tone="critical"
-          sub={<>{stopped} invoice{stopped === 1 ? "" : "s"} blocked or rejected</>}
+          sub={<>{stopped} invoice{stopped === 1 ? "" : "s"} blocked, rejected or confirmed fraud</>}
         />
       </div>
 

@@ -54,6 +54,8 @@ export const api = {
   register: (name: string, email: string, password: string) =>
     request<User>("/api/auth/register", json("POST", { name, email, password })),
   logout: () => request<void>("/api/auth/logout", { method: "POST" }),
+  changePassword: (current_password: string, new_password: string) =>
+    request<void>("/api/auth/change-password", json("POST", { current_password, new_password })),
 
   // Users (admin)
   listUsers: () => request<User[]>("/api/users"),
@@ -83,6 +85,10 @@ export const api = {
   decide: (id: number, action: "approve" | "reject", note: string) =>
     request<{ id: number; status: string }>(`/api/invoices/${id}/decision`, json("POST", { action, note: note || null })),
 
+  resolve: (id: number, action: "release" | "confirm_fraud", note: string) =>
+    request<{ id: number; status: string }>(`/api/invoices/${id}/resolve`, json("POST", { action, note: note || null })),
+
   fileUrl: (id: number) => `/api/invoices/${id}/file`,
+  reportUrl: (id: number) => `/api/invoices/${id}/report.pdf`,
   streamUrl: (id: number) => `/api/invoices/${id}/stream`,
 };

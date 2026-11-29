@@ -1,11 +1,25 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CircleCheck, CircleX, ExternalLink, FileSearch, Gavel, Info, Lock, TriangleAlert } from "lucide-react";
+import {
+  CircleCheck,
+  CircleX,
+  ExternalLink,
+  FileDown,
+  FileSearch,
+  Gavel,
+  Info,
+  Lock,
+  Mail,
+  ShieldAlert,
+  ShieldX,
+  TriangleAlert,
+} from "lucide-react";
 import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
 
 import { api } from "../api/client";
 import { useAuth } from "../auth";
 import AgentTimeline from "../components/AgentTimeline";
+import AuditTrail, { auditEvents } from "../components/AuditTrail";
 import { RISK_META, RiskMeter, StatusBadge } from "../components/Badges";
 import FindingsList from "../components/FindingsList";
 import { useToast } from "../components/Toast";
@@ -92,6 +106,100 @@ function DecisionPanel({ invoice }: { invoice: Invoice }) {
   );
 }
 
+/** Admin follow-up on a blocked invoice: confirm the fraud, or release the payment with a written reason. */
+function BlockedPanel({ invoice }: { invoice: Invoice }) {
+  const queryClient = useQueryClient();
+  const toast = useToast();
+  const [note, setNote] = useState("");
+  const [releasing, setReleasing] = useState(false);
+  const reasonOk = note.trim().length >= 10;
+
+  const resolve = useMutation({
+    mutationFn: (action: "release" | "confirm_fraud") => api.resolve(invoice.id, action, note.trim()),
+    onSuccess: (_res, action) => {
+      queryClient.invalidateQueries();
+      toast(
+        "success",
+        action === "release" ? "Payment released" : "Fraud confirmed",
+        action === "release"
+          ? `${invoice.invoice_number ?? "The invoice"} is approved for payment. Your reason is saved in the audit trail.`
+          : `${invoice.invoice_number ?? "The invoice"} is closed as fraud. Payment stays stopped.`,
+      );
+    },
+    onError: (e) => toast("error", "Action failed", e instanceof Error ? e.message : String(e)),
+  });
+
+  return (
+    <section className="mb-6 rounded-lg border border-rose-200 bg-rose-50/60 p-5">
+      <div className="flex gap-3">
+        <span className="grid h-9 w-9 shrink-0 place-items-center rounded-md bg-rose-100 text-rose-700">
+          <ShieldAlert className="h-5 w-5" />
+        </span>
+        <div className="min-w-0 flex-1">
+          <h2 className="text-sm font-semibold text-slate-900">Payment blocked: investigation needed</h2>
+          <p className="mt-0.5 text-sm text-slate-600">
+            The agents found a high risk and stopped this payment. Check the findings and contact the supplier on a number you
+            already trust (not one printed on this invoice). Then confirm the fraud, or release the payment if it is genuine.
+          </p>
+          <label htmlFor="resolve-note" className="mt-4 block text-xs font-medium text-slate-700">
+            Investigation note{" "}
+            <span className="font-normal text-slate-500">
+              {releasing ? "(required to release, at least 10 characters)" : "(required to release, optional for fraud)"}
+            </span>
+          </label>
+          <textarea
+            id="resolve-note"
+            rows={2}
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+            placeholder="What did you check? e.g. Called the supplier on their registered number and confirmed this invoice is genuine"
+            className={cx(
+              "mt-1 w-full rounded-md border bg-surface p-2.5 text-sm placeholder:text-slate-400 focus:outline-none focus:ring-2",
+              releasing && !reasonOk
+                ? "border-rose-400 focus:border-rose-500 focus:ring-rose-500/20"
+                : "border-slate-300 focus:border-brand-500 focus:ring-brand-500/20",
+            )}
+          />
+          {releasing && !reasonOk && (
+            <p className="mt-1 text-xs text-rose-700">Write why it is safe to pay (at least 10 characters).</p>
+          )}
+          <div className="mt-3 flex flex-wrap gap-2">
+            <Button
+              variant="danger"
+              icon={ShieldX}
+              loading={resolve.isPending && resolve.variables === "confirm_fraud"}
+              disabled={resolve.isPending}
+              onClick={() => resolve.mutate("confirm_fraud")}
+            >
+              Confirm fraud
+            </Button>
+            {!releasing ? (
+              <Button icon={CircleCheck} disabled={resolve.isPending} onClick={() => setReleasing(true)}>
+                Release payment…
+              </Button>
+            ) : (
+              <>
+                <Button
+                  variant="success"
+                  icon={CircleCheck}
+                  loading={resolve.isPending && resolve.variables === "release"}
+                  disabled={resolve.isPending || !reasonOk}
+                  onClick={() => resolve.mutate("release")}
+                >
+                  Release payment
+                </Button>
+                <Button variant="ghost" disabled={resolve.isPending} onClick={() => setReleasing(false)}>
+                  Cancel
+                </Button>
+              </>
+            )}
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}
+
 export default function InvoiceDetail() {
   const id = Number(useParams().id);
   const { isAdmin } = useAuth();
@@ -126,6 +234,7 @@ export default function InvoiceDetail() {
   if (!inv) return <PageSkeleton />;
 
   const findings = [...(inv.mismatches ?? []), ...(inv.findings ?? [])];
+  const emailAlert = [...inv.audit].reverse().find((a) => a.step === "email_alert");
   const e = inv.extracted;
   const band = inv.risk_band;
 
@@ -133,7 +242,7 @@ export default function InvoiceDetail() {
     { key: "findings", label: "Findings", count: findings.length },
     { key: "lines", label: "Line items", count: e?.line_items.length },
     { key: "document", label: "Document" },
-    { key: "audit", label: "Audit trail", count: inv.audit.length },
+    ...(isAdmin ? [{ key: "audit" as Tab, label: "Audit trail", count: auditEvents(inv.audit).length }] : []),
   ];
 
   return (
@@ -150,11 +259,36 @@ export default function InvoiceDetail() {
           </>
         }
         actions={
-          <a href={api.fileUrl(id)} target="_blank" rel="noreferrer" className="inline-flex h-9 items-center gap-2 rounded-md border border-slate-300 bg-surface px-3.5 text-sm font-medium text-slate-700 shadow-sm hover:bg-slate-50">
-            <ExternalLink className="h-4 w-4" /> Open original
-          </a>
+          <>
+            <a href={api.fileUrl(id)} target="_blank" rel="noreferrer" className={linkButtonClass("secondary")}>
+              <ExternalLink className="h-4 w-4" /> Open original
+            </a>
+            {inv.status !== "processing" && (
+              <a href={api.reportUrl(id)} download className={linkButtonClass("primary")}>
+                <FileDown className="h-4 w-4" /> Download report
+              </a>
+            )}
+          </>
         }
       />
+
+      {inv.status === "blocked" &&
+        (isAdmin ? (
+          <BlockedPanel invoice={inv} />
+        ) : (
+          <section className="mb-6 flex gap-3 rounded-lg border border-rose-200 bg-rose-50/60 p-5">
+            <span className="grid h-9 w-9 shrink-0 place-items-center rounded-md bg-rose-100 text-rose-700">
+              <ShieldAlert className="h-5 w-5" />
+            </span>
+            <div>
+              <h2 className="text-sm font-semibold text-slate-900">Payment blocked</h2>
+              <p className="mt-0.5 text-sm text-slate-600">
+                This invoice looks high risk, so payment was stopped automatically and the finance admins were alerted. A
+                finance admin will investigate and either confirm the fraud or release the payment.
+              </p>
+            </div>
+          </section>
+        ))}
 
       {inv.status === "in_review" &&
         (isAdmin ? (
@@ -226,6 +360,21 @@ export default function InvoiceDetail() {
               <div className="mt-3 flex gap-2 rounded-md bg-orange-50 p-3 text-sm text-orange-900">
                 <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0" />
                 <span className="break-words">{inv.error}</span>
+              </div>
+            )}
+            {emailAlert && (
+              <div
+                className={cx(
+                  "mt-3 flex gap-2 rounded-md p-3 text-sm",
+                  emailAlert.status === "completed" ? "bg-slate-50 text-slate-700" : "bg-orange-50 text-orange-900",
+                )}
+              >
+                <Mail className="mt-0.5 h-4 w-4 shrink-0" />
+                <span className="break-words">
+                  {emailAlert.status === "completed"
+                    ? `Email alert sent to ${String(emailAlert.detail.recipients ?? "")} finance admin(s) at ${time(emailAlert.created_at)}.`
+                    : `Email alert could not be sent: ${String(emailAlert.detail.error ?? "unknown error")}`}
+                </span>
               </div>
             )}
             {inv.decision_note && (
@@ -310,29 +459,7 @@ export default function InvoiceDetail() {
               </div>
             )}
 
-            {tab === "audit" && (
-              <ol className="divide-y divide-slate-100 text-sm">
-                {inv.audit.map((a) => (
-                  <li key={a.id} className="flex items-start justify-between gap-4 px-5 py-2.5">
-                    <div className="min-w-0">
-                      <span className="font-mono text-xs text-slate-900">{a.step}</span>
-                      <span
-                        className={cx(
-                          "ml-2 text-xs font-medium",
-                          a.status === "completed" ? "text-teal-700" : a.status === "failed" ? "text-rose-700" : a.status === "waiting" ? "text-amber-700" : "text-slate-500",
-                        )}
-                      >
-                        {a.status}
-                      </span>
-                      {Object.keys(a.detail ?? {}).length > 0 && (
-                        <div className="mt-0.5 truncate font-mono text-[11px] text-slate-400">{JSON.stringify(a.detail)}</div>
-                      )}
-                    </div>
-                    <span className="shrink-0 text-xs text-slate-400 tabular-nums">{time(a.created_at)}</span>
-                  </li>
-                ))}
-              </ol>
-            )}
+            {tab === "audit" && isAdmin && <AuditTrail entries={inv.audit} />}
           </Card>
         </div>
 

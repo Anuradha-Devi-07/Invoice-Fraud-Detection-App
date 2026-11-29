@@ -12,6 +12,11 @@ try:
 except ImportError:
     sys.modules["app.db.database"] = types.ModuleType("app.db.database")
 
+# On Windows with Smart App Control, a compiled dependency of LangGraph can be blocked.
+# These tests always run in Docker: `docker compose exec backend pytest`.
+pytest.importorskip("langgraph.graph", exc_type=ImportError,
+                    reason="LangGraph can't load on this machine; run the tests in Docker")
+
 from langgraph.checkpoint.memory import InMemorySaver  # noqa: E402
 from langgraph.types import Command  # noqa: E402
 
@@ -49,6 +54,9 @@ class FakeDB:
     def get_average_prices(self, vendor_id):
         return {}
 
+    def list_admin_emails(self):
+        return ["admin@test.local"]
+
 
 @pytest.fixture
 def run(monkeypatch):
@@ -66,6 +74,14 @@ def run(monkeypatch):
         monkeypatch.setattr(workflow.extractor, "extract", fake_extract)
         monkeypatch.setattr(workflow.fraud_detector, "llm_review", lambda *a: [])
         monkeypatch.setattr(workflow.risk_scorer, "explain", lambda *a: "explanation")
+        alerts = []
+
+        def fake_alert(kind, invoice_id, invoice, risk, findings, recipients):
+            alerts.append((kind, [f["code"] for f in findings], recipients))
+            return {"kind": kind, "sent": True, "recipients": len(recipients)}
+
+        monkeypatch.setattr(workflow.approver, "send_alert", fake_alert)
+        fake_db.alerts = alerts
 
         graph = workflow.build_graph(InMemorySaver())
         config = {"configurable": {"thread_id": "t1"}}
@@ -83,9 +99,16 @@ def test_clean_invoice_is_auto_approved(run):
         "extract", "validate", "detect_fraud", "score_risk", "auto_approve"]
 
 
-def test_bank_change_is_blocked(run):
+def test_bank_change_is_blocked_and_admins_emailed(run):
     _, _, db, _ = run(invoice=make_invoice(bank_account="999999999999"))
     assert db.invoice["status"] == "blocked"
+    assert db.alerts == [("blocked", ["BANK_ACCOUNT_CHANGED"], ["admin@test.local"])]
+    assert ("email_alert", "completed") in db.audit
+
+
+def test_clean_invoice_sends_no_alert(run):
+    _, _, db, _ = run()
+    assert db.alerts == []
 
 
 def test_medium_risk_pauses_then_resumes(run):

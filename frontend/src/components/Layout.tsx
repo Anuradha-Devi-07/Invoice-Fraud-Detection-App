@@ -16,7 +16,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { useEffect, useState } from "react";
-import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
+import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 
 import { api } from "../api/client";
 import { useAuth } from "../auth";
@@ -63,7 +63,7 @@ function ThemeSwitch() {
   );
 }
 
-function UserPanel() {
+function UserPanel({ onNavigate }: { onNavigate?: () => void }) {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
   const [busy, setBusy] = useState(false);
@@ -76,22 +76,29 @@ function UserPanel() {
   };
 
   return (
-    <div className="mb-4 flex items-center gap-3 rounded-lg bg-white/5 p-2.5 ring-1 ring-white/10">
-      <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-brand-500 text-xs font-semibold text-white">
-        {initials(user.name)}
-      </span>
-      <div className="min-w-0 flex-1 leading-tight">
-        <div className="truncate text-[13px] font-medium text-white">{user.name}</div>
-        <div className="mt-0.5 flex items-center gap-1 text-[11px] text-sidebar-muted">
-          {user.role === "admin" ? (
-            <>
-              <ShieldCheck className="h-3 w-3 text-blue-300" /> Finance admin
-            </>
-          ) : (
-            "User"
-          )}
-        </div>
-      </div>
+    <div className="mb-4 flex items-center gap-1 rounded-lg bg-white/5 p-1.5 ring-1 ring-white/10">
+      <Link
+        to="/account"
+        onClick={onNavigate}
+        title="My account"
+        className="flex min-w-0 flex-1 items-center gap-3 rounded-md p-1 transition-colors hover:bg-white/5"
+      >
+        <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-brand-500 text-xs font-semibold text-white">
+          {initials(user.name)}
+        </span>
+        <span className="min-w-0 flex-1 leading-tight">
+          <span className="block truncate text-[13px] font-medium text-white">{user.name}</span>
+          <span className="mt-0.5 flex items-center gap-1 text-[11px] text-sidebar-muted">
+            {user.role === "admin" ? (
+              <>
+                <ShieldCheck className="h-3 w-3 text-blue-300" /> Finance admin
+              </>
+            ) : (
+              "User"
+            )}
+          </span>
+        </span>
+      </Link>
       <button
         onClick={signOut}
         disabled={busy}
@@ -148,7 +155,7 @@ function Sidebar({ items, onNavigate }: { items: NavItem[]; onNavigate?: () => v
       </nav>
 
       <div className="border-t border-white/10 px-5 py-4 text-xs">
-        <UserPanel />
+        <UserPanel onNavigate={onNavigate} />
         <ThemeSwitch />
         <div className="mt-4 flex items-center gap-2">
           <span className={cx("h-2 w-2 rounded-full", online ? "bg-teal-400" : "bg-rose-400")} />

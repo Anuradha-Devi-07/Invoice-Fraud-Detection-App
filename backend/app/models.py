@@ -3,7 +3,7 @@
 import re
 from typing import Literal
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 Severity = Literal["low", "medium", "high", "critical"]
 
@@ -84,9 +84,33 @@ class UserCreateIn(RegisterIn):
     role: Role = "user"
 
 
+class ChangePasswordIn(BaseModel):
+    current_password: str
+    new_password: str = Field(min_length=8, max_length=128)
+
+
 class UserUpdateIn(BaseModel):
     role: Role | None = None
     is_active: bool | None = None
+
+
+class Resolution(BaseModel):
+    """Admin action on a blocked invoice."""
+
+    action: Literal["release", "confirm_fraud"]
+    note: str | None = Field(default=None, max_length=1000)
+
+    @field_validator("note")
+    @classmethod
+    def _strip(cls, value: str | None) -> str | None:
+        value = (value or "").strip()
+        return value or None
+
+    @model_validator(mode="after")
+    def _release_needs_reason(self) -> "Resolution":
+        if self.action == "release" and (not self.note or len(self.note) < 10):
+            raise ValueError("Releasing a blocked payment needs a reason of at least 10 characters.")
+        return self
 
 
 class Decision(BaseModel):

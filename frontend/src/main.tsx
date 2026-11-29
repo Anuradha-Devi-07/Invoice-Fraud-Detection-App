@@ -6,6 +6,7 @@ import { BrowserRouter, Route, Routes } from "react-router-dom";
 
 import { AuthProvider, PublicOnly, RequireAdmin, RequireAuth } from "./auth";
 import Layout from "./components/Layout";
+import Account from "./pages/Account";
 import { ToastProvider } from "./components/Toast";
 import "./index.css";
 import Dashboard from "./pages/Dashboard";
@@ -42,6 +43,7 @@ createRoot(document.getElementById("root")!).render(
                     <Route path="invoices" element={<Invoices />} />
                     <Route path="invoices/:id" element={<InvoiceDetail />} />
                     <Route path="upload" element={<Upload />} />
+                    <Route path="account" element={<Account />} />
                     <Route element={<RequireAdmin />}>
                       <Route path="users" element={<Users />} />
                     </Route>

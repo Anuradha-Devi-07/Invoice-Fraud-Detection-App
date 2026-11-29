@@ -5,6 +5,7 @@ python-multipart
 sse-starlette
 pydantic>=2
 python-dotenv
+tzdata
 PyJWT
 psycopg[binary]
 psycopg-pool

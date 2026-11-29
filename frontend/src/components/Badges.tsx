@@ -5,6 +5,7 @@ import {
   CircleX,
   Clock,
   LoaderCircle,
+  ShieldX,
   TriangleAlert,
   type LucideIcon,
 } from "lucide-react";
@@ -26,11 +27,12 @@ export const STATUS_META: Record<Status, StatusMeta> = {
   needs_review: { label: "Needs attention", icon: TriangleAlert, badge: "bg-violet-50 text-violet-700 ring-violet-600/20", chart: "#8b5cf6" },
   blocked: { label: "Blocked", icon: Ban, badge: "bg-rose-50 text-rose-700 ring-rose-600/20", chart: "#ef4444" },
   rejected: { label: "Rejected", icon: CircleX, badge: "bg-transparent text-rose-700 ring-rose-600/45", chart: "#ef4444" },
+  fraud_confirmed: { label: "Fraud confirmed", icon: ShieldX, badge: "bg-rose-600 text-white ring-rose-700/40", chart: "#b91c1c" },
   processing: { label: "Processing", icon: LoaderCircle, badge: "bg-sky-50 text-sky-700 ring-sky-600/20", chart: "#94a3b8" },
   failed: { label: "Failed", icon: CircleAlert, badge: "bg-slate-100 text-slate-700 ring-slate-500/25", chart: "#64748b" },
 };
 
-export const STATUS_ORDER: Status[] = ["approved", "in_review", "needs_review", "blocked", "rejected", "processing", "failed"];
+export const STATUS_ORDER: Status[] = ["approved", "in_review", "needs_review", "blocked", "rejected", "fraud_confirmed", "processing", "failed"];
 
 const pill = "inline-flex items-center gap-1 whitespace-nowrap rounded-md px-2 py-0.5 text-xs font-medium ring-1 ring-inset";
 

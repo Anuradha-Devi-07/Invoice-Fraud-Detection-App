@@ -37,6 +37,17 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+      mailpit:
+        condition: service_started
+
+  # Local test mail server: catches alert emails (nothing is sent to the internet).
+  # Inbox: http://localhost:8025
+  mailpit:
+    image: axllent/mailpit:v1.21
+    container_name: invoice-fraud-mail
+    ports:
+      - "8025:8025"   # web inbox
+      - "1025:1025"   # SMTP
 
 volumes:
   pgdata:

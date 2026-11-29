@@ -34,6 +34,7 @@ class FakeDB:
     def __init__(self):
         self.users: dict[int, dict] = {}
         self.invoices: dict[int, dict] = {}
+        self.audit: list = []
         self.next_id = 1
 
     # users
@@ -67,6 +68,9 @@ class FakeDB:
     def count_active_admins(self):
         return sum(1 for u in self.users.values() if u["role"] == "admin" and u["is_active"])
 
+    def set_password(self, uid, password_hash):
+        self.users[uid]["password_hash"] = password_hash
+
     def touch_last_login(self, uid):
         self.users[uid]["last_login_at"] = datetime.now(timezone.utc)
 
@@ -80,6 +84,12 @@ class FakeDB:
     def get_audit(self, iid, after_id=0):
         return []
 
+    def update_invoice(self, iid, **fields):
+        self.invoices[iid].update(fields)
+
+    def add_audit(self, iid, step, status, detail=None):
+        self.audit.append((iid, step, status, detail))
+
     def list_invoices(self, status=None, risk=None):
         return list(self.invoices.values())
 
@@ -91,8 +101,8 @@ class FakeDB:
 def env(monkeypatch):
     fake = FakeDB()
     for name in ("DuplicateEmail", "create_user", "get_user", "get_user_by_email", "list_users", "update_user",
-                 "count_active_admins", "touch_last_login", "get_invoice", "get_invoice_detail", "get_audit",
-                 "list_invoices", "get_stats"):
+                 "count_active_admins", "touch_last_login", "set_password", "get_invoice", "get_invoice_detail", "get_audit",
+                 "list_invoices", "get_stats", "update_invoice", "add_audit"):
         monkeypatch.setattr(dbmod, name, getattr(fake, name), raising=False)
 
     decisions = []
@@ -110,6 +120,7 @@ def env(monkeypatch):
 
     admin = fake.create_user("Admin", "admin@test.local", hash_password("Admin@12345"), role="admin")
     fake.invoices[1] = {"id": 1, "status": "in_review", "file_path": "x.pdf", "thread_id": "t", "original_name": "x.pdf"}
+    fake.invoices[2] = {"id": 2, "status": "blocked", "file_path": "y.pdf", "thread_id": "u", "original_name": "y.pdf"}
     return types.SimpleNamespace(fake=fake, app=app, admin=admin, decisions=decisions)
 
 
@@ -240,3 +251,71 @@ def test_there_is_always_an_active_admin(env):
     # ...but the remaining admin can never remove itself, so at least one active admin always exists.
     assert c.patch(f"/api/users/{env.admin['id']}", json={"role": "user"}).status_code == 400
     assert env.fake.count_active_admins() == 1
+
+
+# Change password -------------------------------------------------------------------
+
+def test_change_password(env):
+    c = registered_user(env)
+    r = c.post("/api/auth/change-password", json={"current_password": "User@12345", "new_password": "NewPass@2026"})
+    assert r.status_code == 204
+    assert client(env).post("/api/auth/login", json={"email": "priya@test.local", "password": "User@12345"}).status_code == 401
+    assert client(env).post("/api/auth/login", json={"email": "priya@test.local", "password": "NewPass@2026"}).status_code == 200
+
+
+def test_change_password_wrong_current(env):
+    c = registered_user(env)
+    r = c.post("/api/auth/change-password", json={"current_password": "wrong-one", "new_password": "NewPass@2026"})
+    assert r.status_code == 400
+    assert "current password" in r.json()["detail"]
+
+
+def test_change_password_rules(env):
+    c = registered_user(env)
+    same = c.post("/api/auth/change-password", json={"current_password": "User@12345", "new_password": "User@12345"})
+    assert same.status_code == 400
+    short = c.post("/api/auth/change-password", json={"current_password": "User@12345", "new_password": "short"})
+    assert short.status_code == 422
+
+
+def test_change_password_requires_sign_in(env):
+    r = client(env).post("/api/auth/change-password", json={"current_password": "a", "new_password": "NewPass@2026"})
+    assert r.status_code == 401
+
+
+# Admin follow-up on blocked invoices -------------------------------------------------
+
+def test_user_cannot_resolve_blocked(env):
+    c = registered_user(env)
+    r = c.post("/api/invoices/2/resolve", json={"action": "confirm_fraud"})
+    assert r.status_code == 403
+    assert env.fake.invoices[2]["status"] == "blocked"
+
+
+def test_release_requires_a_reason(env):
+    c = signed_in(env, "admin@test.local", "Admin@12345")
+    for body in ({"action": "release"}, {"action": "release", "note": "ok"}, {"action": "release", "note": "          "}):
+        assert c.post("/api/invoices/2/resolve", json=body).status_code == 422
+    assert env.fake.invoices[2]["status"] == "blocked"
+
+
+def test_admin_releases_with_reason(env):
+    c = signed_in(env, "admin@test.local", "Admin@12345")
+    note = "Confirmed new bank account by phone with the supplier"
+    r = c.post("/api/invoices/2/resolve", json={"action": "release", "note": note})
+    assert r.status_code == 200 and r.json()["status"] == "approved"
+    inv = env.fake.invoices[2]
+    assert inv["status"] == "approved" and inv["decision_note"] == note and inv["decided_by"] == env.admin["id"]
+    assert env.fake.audit[-1][1:3] == ("admin_override", "completed")
+    assert env.fake.audit[-1][3]["by"] == "Admin"
+
+
+def test_admin_confirms_fraud(env):
+    c = signed_in(env, "admin@test.local", "Admin@12345")
+    r = c.post("/api/invoices/2/resolve", json={"action": "confirm_fraud"})
+    assert r.status_code == 200 and env.fake.invoices[2]["status"] == "fraud_confirmed"
+
+
+def test_only_blocked_invoices_can_be_resolved(env):
+    c = signed_in(env, "admin@test.local", "Admin@12345")
+    assert c.post("/api/invoices/1/resolve", json={"action": "confirm_fraud"}).status_code == 409

@@ -201,6 +201,14 @@ def count_users() -> int:
     return fetch_one("SELECT count(*)::int AS n FROM users")["n"]
 
 
+def list_admin_emails() -> list[str]:
+    return [r["email"] for r in fetch_all("SELECT email FROM users WHERE role = 'admin' AND is_active ORDER BY id")]
+
+
+def set_password(user_id: int, password_hash: str) -> None:
+    execute("UPDATE users SET password_hash = %s WHERE id = %s", (password_hash, user_id))
+
+
 def count_active_admins() -> int:
     return fetch_one("SELECT count(*)::int AS n FROM users WHERE role = 'admin' AND is_active")["n"]
 
@@ -309,13 +317,13 @@ def get_stats() -> dict:
     )
     counts = {r["status"]: r["count"] for r in by_status}
     amounts = {r["status"]: r["amount"] for r in by_status}
-    flagged = ("in_review", "blocked", "rejected", "needs_review")
+    flagged = ("in_review", "blocked", "rejected", "fraud_confirmed", "needs_review")
     return {
         "total": sum(counts.values()),
         "by_status": counts,
         "total_amount": sum(amounts.values()),
         "flagged_amount": sum(amounts.get(s, 0.0) for s in flagged),
-        "blocked_amount": amounts.get("blocked", 0.0) + amounts.get("rejected", 0.0),
+        "blocked_amount": sum(amounts.get(s, 0.0) for s in ("blocked", "rejected", "fraud_confirmed")),
         "risk_buckets": buckets,
         "top_findings": top_findings,
     }

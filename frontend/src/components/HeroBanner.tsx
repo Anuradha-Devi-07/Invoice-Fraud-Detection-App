@@ -4,6 +4,7 @@ import { Fragment } from "react";
 import { Link } from "react-router-dom";
 
 import { api } from "../api/client";
+import { useAuth } from "../auth";
 import { LogoMark } from "./Logo";
 
 const AGENTS = [
@@ -22,6 +23,7 @@ function greeting(date: Date) {
 /** Branded dashboard header: logo, product name, quick actions and the agent pipeline at a glance. */
 export default function HeroBanner({ reviewCount }: { reviewCount: number }) {
   const health = useQuery({ queryKey: ["health"], queryFn: api.health, refetchInterval: 30000, retry: 0 });
+  const { isAdmin } = useAuth();
   const now = new Date();
   const today = new Intl.DateTimeFormat("en-IN", { weekday: "long", day: "numeric", month: "long", year: "numeric" }).format(now);
 
@@ -67,17 +69,17 @@ export default function HeroBanner({ reviewCount }: { reviewCount: number }) {
             >
               <FileUp className="h-4 w-4" /> Upload invoices
             </Link>
-            <Link
-              to="/review"
-              className="inline-flex h-10 items-center gap-2 rounded-md bg-white/10 px-4 text-sm font-medium text-white ring-1 ring-white/20 transition hover:bg-white/15"
-            >
-              <ClipboardCheck className="h-4 w-4" /> Review queue
-              {reviewCount > 0 && (
-                <span className="rounded-full bg-amber-400 px-2 py-0.5 text-[11px] font-semibold text-[#0f172a] tabular-nums">
-                  {reviewCount}
-                </span>
-              )}
-            </Link>
+            {/* Contextual action: only admins can decide, and only when something is waiting */}
+            {isAdmin && reviewCount > 0 && (
+              <Link
+                to="/review"
+                className="inline-flex h-10 items-center gap-2 rounded-md bg-white/10 px-4 text-sm font-medium text-white ring-1 ring-white/20 transition hover:bg-white/15"
+              >
+                <ClipboardCheck className="h-4 w-4" />
+                Review {reviewCount} invoice{reviewCount === 1 ? "" : "s"}
+                <span className="h-2 w-2 rounded-full bg-amber-400" aria-hidden />
+              </Link>
+            )}
           </div>
         </div>
 

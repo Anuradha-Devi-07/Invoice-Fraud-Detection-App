@@ -2,26 +2,29 @@
 
 import asyncio
 import json
+import re
 import uuid
+from datetime import datetime, timezone
 from pathlib import Path
 
 from fastapi import APIRouter, BackgroundTasks, Depends, File, HTTPException, Request, UploadFile
 from fastapi.concurrency import run_in_threadpool
 from fastapi.encoders import jsonable_encoder
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 from sse_starlette.sse import EventSourceResponse
 
 from ..auth.deps import get_current_user, require_admin
 from ..config import settings
 from ..db import database as db
-from ..models import Decision
+from ..models import Decision, Resolution
 from ..services import runner
+from ..services.report import build_invoice_report
 
 router = APIRouter(prefix="/api/invoices", tags=["invoices"], dependencies=[Depends(get_current_user)])
 
 ALLOWED_TYPES = {".pdf", ".png", ".jpg", ".jpeg", ".webp", ".gif"}
 MAX_UPLOAD_BYTES = 20 * 1024 * 1024
-FINAL_STATUSES = {"approved", "in_review", "blocked", "rejected", "needs_review", "failed"}
+FINAL_STATUSES = {"approved", "in_review", "blocked", "rejected", "fraud_confirmed", "needs_review", "failed"}
 
 
 def _get_or_404(invoice_id: int) -> dict:
@@ -70,6 +73,20 @@ def get_invoice(invoice_id: int) -> dict:
     return invoice
 
 
+@router.get("/{invoice_id}/report.pdf")
+def download_report(invoice_id: int, user: dict = Depends(get_current_user)) -> Response:
+    invoice = db.get_invoice_detail(invoice_id)
+    if invoice is None:
+        raise HTTPException(404, "Invoice not found")
+    pdf = build_invoice_report(invoice, db.get_audit(invoice_id), generated_by=user["name"])
+    safe = re.sub(r"[^A-Za-z0-9._-]+", "_", invoice.get("invoice_number") or f"invoice_{invoice_id}")
+    return Response(
+        pdf,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="InvoiceGuard_report_{safe}.pdf"'},
+    )
+
+
 @router.get("/{invoice_id}/file")
 def get_invoice_file(invoice_id: int) -> FileResponse:
     invoice = _get_or_404(invoice_id)
@@ -107,4 +124,20 @@ def decide(invoice_id: int, decision: Decision, admin: dict = Depends(require_ad
     if invoice["status"] != "in_review":
         raise HTTPException(409, f"Invoice is '{invoice['status']}', not waiting for review.")
     status = runner.resume_invoice(invoice_id, decision.action, decision.note, admin)
+    return {"id": invoice_id, "status": status}
+
+
+@router.post("/{invoice_id}/resolve")
+def resolve_blocked(invoice_id: int, body: Resolution, admin: dict = Depends(require_admin)) -> dict:
+    """Admin follow-up on a blocked invoice: release the payment (with a reason) or confirm fraud."""
+    invoice = _get_or_404(invoice_id)
+    if invoice["status"] != "blocked":
+        raise HTTPException(409, f"Invoice is '{invoice['status']}', not blocked.")
+    status = "approved" if body.action == "release" else "fraud_confirmed"
+    db.update_invoice(
+        invoice_id, status=status, decision_note=body.note,
+        decided_by=admin["id"], decided_at=datetime.now(timezone.utc),
+    )
+    db.add_audit(invoice_id, "admin_override", "completed",
+                 {"action": body.action, "by": admin["name"], "note": body.note, "status": status})
     return {"id": invoice_id, "status": status}

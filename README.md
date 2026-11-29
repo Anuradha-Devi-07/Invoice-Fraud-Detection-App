@@ -128,6 +128,24 @@ Every invoice records who uploaded it and who decided it.
   **Change these passwords** for anything beyond a local demo.
 - Sessions are signed JWTs in an httpOnly cookie (8 hours). Passwords are hashed with scrypt.
 - Admins can't remove their own admin access, so there is always at least one active admin.
+- Everyone can change their password on the **My account** page (click your name in the sidebar).
+
+## Email alerts
+
+When the Approver agent **blocks** an invoice, every active admin gets an email with the vendor, amount,
+risk score, the reasons and an **Open invoice** link. The invoice page shows whether the alert was sent, and the
+audit trail records it. Set `ALERT_ON_REVIEW=1` to also email admins when an invoice is waiting for review.
+
+By default the emails go to **Mailpit**, a test mail server that runs in Docker. Nothing leaves your PC; read
+the emails at **http://localhost:8025**. To send real email, put an SMTP account in `backend/.env`. For Gmail:
+`SMTP_HOST=smtp.gmail.com`, `SMTP_PORT=587`, `SMTP_STARTTLS=1`, `SMTP_USER` / `MAIL_FROM` = your Gmail address
+and `SMTP_PASSWORD` = a Gmail **app password**. Then run `docker compose up -d` to apply.
+
+## PDF reports
+
+Every processed invoice has a **Download report** button. It produces a PDF with the status, risk score,
+summary, risk assessment, findings, line items, the decision (who and when) and the agent audit trail, ready
+to attach to an audit file.
 
 ## Demo script
 
@@ -143,6 +161,9 @@ Every invoice records who uploaded it and who decided it.
 ```bash
 docker compose exec backend pytest      # or locally: cd backend && .venv\Scripts\python -m pytest
 ```
+
+On Windows with Smart App Control, some compiled packages can be blocked; the LangGraph workflow test is then
+skipped locally. Run the full suite in Docker.
 
 The tests cover the validator, the fraud rules, scoring and routing, and the full LangGraph workflow
 (with an in-memory checkpointer and fake agents), including pause and resume for human review. They also
@@ -161,6 +182,11 @@ invoices or manage users).
 | `JWT_EXPIRE_HOURS` | `8` | How long a sign-in lasts |
 | `COOKIE_SECURE` | `0` | Set `1` when served over HTTPS |
 | `ADMIN_NAME` / `ADMIN_EMAIL` / `ADMIN_PASSWORD` | – | First admin account, created when there are no users |
+| `SMTP_HOST` / `SMTP_PORT` | `mailpit` / `1025` | Mail server for alerts (default: local Mailpit test inbox) |
+| `SMTP_STARTTLS` / `SMTP_USER` / `SMTP_PASSWORD` | `0` / – / – | Encryption and login for a real mail server (e.g. Gmail) |
+| `MAIL_FROM` | `InvoiceGuard <alerts@invoiceguard.local>` | Sender shown on alert emails |
+| `ALERT_ON_REVIEW` | `0` | `1` = also email admins when an invoice waits for review |
+| `APP_URL` | `http://localhost:5173` | Website address used in email links |
 | `APPROVAL_LIMIT` | `500000` | Invoices just below this are flagged |
 | `PRICE_TOLERANCE` | `0.02` | Allowed invoice-vs-PO unit price difference |
 | `PRICE_HISTORY_THRESHOLD` | `0.20` | Flag prices this far above the vendor's average |

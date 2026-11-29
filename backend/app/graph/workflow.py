@@ -21,6 +21,7 @@ from langgraph.types import interrupt
 
 from ..agents import approver, extractor, fraud_detector, risk_scorer, validator
 from ..agents.matching import find_vendor
+from ..config import settings
 from ..db import database as db
 from ..llm import LLMError
 from . import routing
@@ -134,9 +135,18 @@ def auto_approve_node(state: InvoiceState) -> dict:
 
 @node("block_and_alert")
 def block_and_alert_node(state: InvoiceState) -> dict:
-    approver.send_alert(state["invoice_id"], state["extracted"], state["risk"])
     db.update_invoice(state["invoice_id"], status="blocked")
+    _alert("blocked", state)
     return {"status": "blocked"}
+
+
+def _alert(kind: str, state: InvoiceState) -> None:
+    """Email the active admins and record the result in the audit log (never fails the workflow)."""
+    findings = state.get("mismatches", []) + state.get("findings", [])
+    result = approver.send_alert(
+        kind, state["invoice_id"], state["extracted"], state["risk"], findings, db.list_admin_emails()
+    )
+    db.add_audit(state["invoice_id"], "email_alert", "completed" if result["sent"] else "failed", result)
 
 
 @node("human_review")
@@ -146,6 +156,8 @@ def human_review_node(state: InvoiceState) -> dict:
     if row and row["status"] == "processing":  # first pass (this node re-runs when resumed)
         db.update_invoice(invoice_id, status="in_review")
         db.add_audit(invoice_id, "human_review", "waiting", {"score": state["risk"]["score"]})
+        if settings.alert_on_review:
+            _alert("review", state)
 
     decision = interrupt({"invoice_id": invoice_id, "risk": state["risk"]})
 

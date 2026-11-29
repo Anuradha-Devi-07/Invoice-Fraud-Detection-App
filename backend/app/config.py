@@ -33,6 +33,19 @@ class Settings:
     admin_password: str | None = os.getenv("ADMIN_PASSWORD") or None
     admin_name: str = os.getenv("ADMIN_NAME", "Finance Admin")
 
+    # Email alerts (default: local Mailpit test inbox from docker-compose, nothing leaves the PC)
+    smtp_host: str | None = os.getenv("SMTP_HOST") or None
+    smtp_port: int = int(os.getenv("SMTP_PORT", "1025"))
+    smtp_user: str | None = os.getenv("SMTP_USER") or None
+    smtp_password: str | None = os.getenv("SMTP_PASSWORD") or None
+    smtp_starttls: bool = os.getenv("SMTP_STARTTLS", "0").lower() in {"1", "true", "yes"}
+    mail_from: str = os.getenv("MAIL_FROM", "InvoiceGuard <alerts@invoiceguard.local>")
+    alert_on_review: bool = os.getenv("ALERT_ON_REVIEW", "0").lower() in {"1", "true", "yes"}
+    # Base URL of the website, used for "Open invoice" links in emails
+    app_url: str = os.getenv("APP_URL", "http://localhost:5173").rstrip("/")
+    # Time zone for times shown in reports and emails
+    timezone: str = os.getenv("APP_TIMEZONE", "Asia/Kolkata")
+
     data_dir: Path = BACKEND_DIR / "data"
     invoices_dir: Path = field(default=BACKEND_DIR / "data" / "invoices")
     uploads_dir: Path = field(default=BACKEND_DIR / "data" / "uploads")

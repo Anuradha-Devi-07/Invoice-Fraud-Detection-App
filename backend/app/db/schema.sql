@@ -58,7 +58,7 @@ CREATE TABLE IF NOT EXISTS invoices (
     thread_id       TEXT UNIQUE NOT NULL,          -- LangGraph thread
     file_path       TEXT NOT NULL,
     original_name   TEXT NOT NULL,
-    -- processing | approved | in_review | blocked | rejected | needs_review | failed
+    -- processing | approved | in_review | blocked | rejected | fraud_confirmed | needs_review | failed
     status          TEXT NOT NULL DEFAULT 'processing',
     invoice_number  TEXT,
     vendor_name     TEXT,
